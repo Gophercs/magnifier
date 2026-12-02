@@ -108,6 +108,18 @@
   #tour .ar.dash { stroke-dasharray:2 7; stroke-width:2.6; }
   #tour .ring { fill:none; stroke:var(--hi); stroke-width:2; opacity:.9; }
   #tour .tip { fill:rgba(255,255,255,.22); stroke:#fff; stroke-width:1.5; }
+  #leave { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.55); display:none; place-items:center; }
+  #leave.open { display:grid; }
+  #leave > div { background:#1d2027; border:1px solid #333a44; border-radius:16px; padding:18px 18px 14px; text-align:center; min-width:240px; }
+  #leave p { margin:0 0 14px; font-size:17px; }
+  #leave button { border-radius:12px; width:auto; height:46px; padding:0 22px; margin:0 5px; }
+  #stay { background:var(--hi) !important; color:#111; border-color:var(--hi) !important; }
+  /* quick save while a shot is on screen */
+  #dl { position:fixed; top:calc(8px + env(safe-area-inset-top)); right:10px; display:none; width:auto; height:44px; border-radius:22px; padding:0 14px 0 10px;
+        gap:6px; grid-auto-flow:column; align-items:center; font-size:14px; z-index:4; }
+  #dl svg { width:20px; height:20px; }
+  body.frozen #dl { display:grid; }
+  #dl.done { background:rgba(255,255,255,.15); }
   #msg { position:fixed; left:50%; top:45%; transform:translate(-50%,-50%); background:var(--glass); padding:14px 18px; border-radius:14px; text-align:center; max-width:86%; display:none; z-index:5; }
   #msg button { border-radius:12px; width:auto; height:48px; padding:0 18px; margin-top:10px; background:var(--hi); color:#111; }
 </style>
@@ -145,6 +157,8 @@
 </div>
 
 <div id="tour"><svg></svg></div>
+<div id="leave"><div><p>Leave the magnifier?</p><button id="stay">Stay</button><button id="go">Leave</button></div></div>
+<button id="dl" title="Save to phone"></button>
 <div id="msg"><div id="msgText"></div><button id="msgBtn">Start camera</button></div>
 
 <section class="sheet" id="gal"><header><h2>Shots</h2><button data-close>Done</button></header><div class="body"><div id="grid"></div><p id="galEmpty" style="opacity:.6">Nothing yet. The round button freezes the picture and keeps a copy here.</p>
@@ -170,7 +184,7 @@
   <h3 style="margin:18px 4px 4px;font-size:15px">Camera</h3>
   <div id="cams"></div>
   <p style="opacity:.6;font-size:13px">Tap the picture to focus there. Hold on it to focus there by sharpness and lock it in manual. The corner button with the brackets highlights what's in focus (pink). In manual, tap inside the dashed circle to freeze.<br><br>
-  Version 13 (5 Nov). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
+  Version 14 (2 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
 </div></section>
 
 <script>
@@ -563,7 +577,7 @@ function tapFocus(cx, cy) {
 let lightPaused = false;
 async function shutter() {
   if (isFrozen()) {
-    document.body.classList.remove('frozen', 'stacked'); stackSet = null;
+    document.body.classList.remove('frozen', 'stacked'); stackSet = null; showDl();
     if (lightPaused && st.torch) push({ torch: true });   // back to the camera: the light comes back if it was on
     lightPaused = false;
     return;
@@ -670,7 +684,7 @@ async function stackShot() {
   }
   fc.putImageData(out, 0, 0);
   frozen.toBlob(b => keep(b, W, H), 'image/jpeg', 0.92);
-  stackSet = { images: [out, ...frames], shown: 0, saved: new Set([0]) };
+  stackSet = { images: [out, ...frames], shown: 0, saved: new Set([0]) }; showDl();
   document.body.classList.add('stacked'); showPicks();
   bubble(`Stacked · moved up to ${maxShift} px to line up`, 2200);
   if (opts.freezeLight && st.torch && isFrozen()) { push({ torch: false }); lightPaused = true; }
@@ -688,7 +702,7 @@ function showPicks() {
 function pick(k) {
   if (!stackSet) return;
   stackSet.shown = (k + PICKS.length) % PICKS.length;
-  frozen.getContext('2d').putImageData(stackSet.images[stackSet.shown], 0, 0); showPicks();
+  frozen.getContext('2d').putImageData(stackSet.images[stackSet.shown], 0, 0); showPicks(); showDl();
 }
 $('#pPrev').onclick = () => pick(stackSet.shown - 1);
 $('#pNext').onclick = () => pick(stackSet.shown + 1);
@@ -708,7 +722,8 @@ function download(blob, name) {   // into the phone's Downloads, where the Photo
   const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name;
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
-const keep = (blob, w, h) => { const t = Date.now(); if (opts.autoSave) download(blob, fname(t)); return store('readwrite', s => s.add({ t, blob, w, h })); };
+let lastKept = null;
+const keep = (blob, w, h) => { const t = Date.now(); lastKept = { blob, t }; showDl(); if (opts.autoSave) download(blob, fname(t)); return store('readwrite', s => s.add({ t, blob, w, h })); };
 
 let urls = [];
 async function openGallery() {
@@ -721,31 +736,96 @@ async function openGallery() {
     for (const sh of shots) { download(sh.blob, fname(sh.t)); await sleep(350); }
     bubble(`${shots.length} saved to Downloads`, 1600);
   };
-  for (const sh of shots) {
-    const u = URL.createObjectURL(sh.blob); urls.push(u);
-    const img = new Image(); img.src = u; img.loading = 'lazy'; img.onclick = () => openShot(sh, u);
+  galShots = shots;
+  shots.forEach((sh, i) => {
+    const u = URL.createObjectURL(sh.blob); urls.push(u); sh.url = u;
+    const img = new Image(); img.src = u; img.loading = 'lazy'; img.onclick = () => openShot(i);
     g.append(img);
-  }
-  $('#gal').classList.add('open');
+  });
+  openSheet('gal');
 }
-let shown = null;
-function openShot(sh, u) {
-  shown = sh;
+let shown = null, shownAt = 0, galShots = [];
+function openShot(i) {
+  const sh = galShots[i]; if (!sh) return;
+  shown = sh; shownAt = i;
   const v = $('#view');
-  v.querySelector('img').src = u;
-  v.querySelector('h2').textContent = `${new Date(sh.t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${sh.w}×${sh.h}`;
-  v.classList.add('open'); viewPZ.reset();
+  v.querySelector('img').src = sh.url;
+  v.querySelector('h2').textContent = `${i + 1}/${galShots.length} · ${new Date(sh.t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  viewPZ.reset(); openSheet('view');
 }
+// swipe left or right on an unzoomed photo for the next or previous one
+(() => {
+  let sx = null, sy = 0, many = false;
+  const body = $('#view .body'), img = $('#view img');
+  body.addEventListener('pointerdown', e => { if (e.isPrimary) { sx = e.clientX; sy = e.clientY; many = false; } else many = true; });
+  body.addEventListener('pointermove', e => { if (sx != null && !many && viewPZ.s <= 1.01) img.style.translate = `${e.clientX - sx}px 0`; });
+  body.addEventListener('pointerup', e => {
+    if (sx == null || !e.isPrimary) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null; img.style.translate = '';
+    if (many || viewPZ.s > 1.01 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const next = shownAt + (dx < 0 ? 1 : -1);
+    if (next < 0 || next >= galShots.length) return bubble(next < 0 ? 'Newest shot' : 'Oldest shot', 700);
+    openShot(next);
+  });
+  body.addEventListener('pointercancel', () => { sx = null; img.style.translate = ''; });
+})();
 $('#gallery').onclick = openGallery;
+const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+let dlDone = false;
+function showDl() { dlDone = !!opts.autoSave && !stackSet; $('#dl').innerHTML = dlDone ? '✓ Saved' : `${DL_ICON}Save`; $('#dl').classList.toggle('done', dlDone); }
+$('#dl').onclick = () => {
+  if (dlDone) return;
+  if (stackSet) frozen.toBlob(b => download(b, fname(Date.now())), 'image/jpeg', 0.92);   // whichever stack frame is showing
+  else if (lastKept) download(lastKept.blob, fname(lastKept.t));
+  dlDone = true; $('#dl').innerHTML = '✓ Saved'; $('#dl').classList.add('done');
+};
 $('#vSave').onclick = () => { if (shown) { download(shown.blob, fname(shown.t)); bubble('Saved to Downloads'); } };
-$('#vDel').onclick = async () => { if (!shown) return; await store('readwrite', s => s.delete(shown.id)); $('#view').classList.remove('open'); openGallery(); };
+$('#vDel').onclick = async () => {
+  if (!shown) return;
+  const at = shownAt; await store('readwrite', s => s.delete(shown.id)); await openGallery();
+  if (galShots.length) openShot(Math.min(at, galShots.length - 1)); else closeSheet('view');   // stay in the viewer on the next one
+};
 $('#vShare').onclick = async () => {
   if (!shown) return;
   const f = new File([shown.blob], `magnifier-${new Date(shown.t).toISOString().slice(0, 19).replace(/:/g, '')}.jpg`, { type: 'image/jpeg' });
   if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch {} }
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }
 };
-document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').classList.remove('open'));
+// Each open sheet is a history entry, so the phone's Back closes the photo, then the gallery, then reaches the magnifier.
+// Under them sits one guard entry: Back at the magnifier unfreezes a frozen picture, or asks before leaving the app.
+const sheets = [];
+let guarded = false, galLight = false;
+function onSheet(id, open) {
+  if (id === 'gal' && open && st.torch) { push({ torch: false }); galLight = true; }             // no torch while browsing shots
+  if (id === 'gal' && !open && galLight) { galLight = false; if (st.torch) push({ torch: true }); }
+}
+function openSheet(id) {
+  if ($('#' + id).classList.contains('open')) return;
+  $('#' + id).classList.add('open'); sheets.push(id); history.pushState({ sheet: id }, ''); onSheet(id, true);
+}
+function closeSheet(id) {
+  if (sheets[sheets.length - 1] === id) return history.back();      // the popstate below does the closing
+  const i = sheets.indexOf(id); if (i >= 0) sheets.splice(i, 1);
+  $('#' + id).classList.remove('open'); onSheet(id, false);
+}
+let leaving = false;
+addEventListener('popstate', () => {
+  if (leaving) { leaving = false; return; }
+  if (sheets.length) { const id = sheets.pop(); $('#' + id).classList.remove('open'); onSheet(id, false); return; }
+  history.pushState({ guard: 1 }, '');                               // back at the magnifier: stay put, then decide
+  if ($('#tour').classList.contains('open')) return $('#tour').classList.remove('open');
+  if (isFrozen()) return shutter();
+  $('#leave').classList.add('open');
+});
+// Chrome skips history entries made without a tap, so the guard goes in on the first touch
+addEventListener('pointerdown', () => { if (!guarded) { guarded = true; history.pushState({ guard: 1 }, ''); } }, { capture: true });
+$('#stay').onclick = () => $('#leave').classList.remove('open');
+$('#go').onclick = () => {
+  // step off the guard; from an installed app there's nothing behind it, so try closing, else the next Back leaves
+  $('#leave').classList.remove('open'); leaving = true; guarded = false; history.back();
+  setTimeout(() => { window.close(); bubble('Press Back again to leave', 2000); }, 400);
+};
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeSheet(b.closest('.sheet').id));
 
 // ---------- full screen (in the browser) or rotation lock (installed app, which has no browser bar anyway) ----------
 if (!document.documentElement.requestFullscreen) $('#fs').style.display = 'none';   // iPhone: no full screen for pages
@@ -786,10 +866,10 @@ $('#more').onclick = () => {
   cams.forEach((d, i) => {
     const b = document.createElement('button'); b.className = 'camrow' + (d.deviceId === cur ? ' on' : '');
     b.textContent = d.label || `Camera ${i + 1}`;
-    b.onclick = () => { opts.camera = d.deviceId; saveOpts(); $('#set').classList.remove('open'); st.torch = false; $('#torch').classList.remove('on'); startCamera(); };
+    b.onclick = () => { opts.camera = d.deviceId; saveOpts(); closeSheet('set'); st.torch = false; $('#torch').classList.remove('on'); startCamera(); };
     box.append(b);
   });
-  $('#set').classList.add('open');
+  openSheet('set');
 };
 
 setInterval(() => {
@@ -914,7 +994,7 @@ function tour() {
   localStorage.setItem('mag-toured', '1');
 }
 $('#tour').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); $('#tour').classList.remove('open'); });
-$('#explain').onclick = () => { $('#set').classList.remove('open'); setTimeout(tour, 150); };
+$('#explain').onclick = () => { closeSheet('set'); setTimeout(tour, 250); };
 if (!localStorage.getItem('mag-toured')) setTimeout(() => { if (!$('#msg').offsetParent) tour(); }, 1500);   // first visit
 document.addEventListener('contextmenu', e => e.preventDefault());   // no 'save image' menu on a long press
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
