@@ -122,6 +122,29 @@
   #dl.done { background:rgba(255,255,255,.15); }
   #msg { position:fixed; left:50%; top:45%; transform:translate(-50%,-50%); background:var(--glass); padding:14px 18px; border-radius:14px; text-align:center; max-width:86%; display:none; z-index:5; }
   #msg button { border-radius:12px; width:auto; height:48px; padding:0 18px; margin-top:10px; background:var(--hi); color:#111; }
+  /* save screen: crop, rotate, mark up */
+  #edit .body { padding:0; overflow:hidden; position:relative; touch-action:none; }
+  #eCv { position:absolute; inset:0; width:100%; height:100%; }
+  #eCrop { position:absolute; border:2px solid #fff; box-shadow:0 0 0 100vmax rgba(0,0,0,.55); touch-action:none;
+           background:linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 33.3% 0/1px 100% no-repeat, linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 66.6% 0/1px 100% no-repeat,
+                      linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 33.3%/100% 1px no-repeat, linear-gradient(rgba(255,255,255,.25),rgba(255,255,255,.25)) 0 66.6%/100% 1px no-repeat; }
+  #eCrop i { position:absolute; width:48px; height:48px; margin:-24px 0 0 -24px; touch-action:none; }
+  #eCrop i::after { content:""; position:absolute; left:17px; top:17px; width:14px; height:14px; background:#fff; border-radius:3px; box-shadow:0 0 3px #000; }
+  #eCrop i.ed::after { left:12px; top:20px; width:24px; height:8px; } #eCrop i.ed.v::after { left:20px; top:12px; width:8px; height:24px; }
+  #edit.marking #eCrop { pointer-events:none; background:none; box-shadow:0 0 0 100vmax rgba(0,0,0,.3); border-style:dashed; border-color:rgba(255,255,255,.6); }
+  #edit.marking #eCrop i { display:none; }
+  #edit header { gap:6px; } #edit header button { padding:0 12px; display:flex; gap:6px; align-items:center; } #edit header button svg { width:20px; height:20px; }
+  #ePen { display:flex; flex-wrap:wrap; gap:6px 10px; justify-content:center; align-items:center; padding:8px 8px 2px; }
+  #ePen[hidden] { display:none; }
+  #ePen .grp { display:flex; gap:5px; }
+  #ePen button { width:36px; height:36px; font-size:12px; }
+  #ePen button.on { box-shadow:0 0 0 3px var(--hi); }
+  #ePen .sw { border:2px solid rgba(255,255,255,.4); }
+  #ePen .sz b { display:block; border-radius:50%; background:var(--fg); }
+  #eUndo { width:auto !important; border-radius:12px !important; padding:0 12px !important; } #eUndo:disabled { opacity:.35; }
+  #eFoot { display:flex; gap:10px; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #eFoot button { flex:1; border-radius:12px; width:auto; height:50px; }
+  #eSave { background:var(--hi); color:#111; border-color:var(--hi); font-weight:600; }
 </style>
 </head>
 <body>
@@ -170,6 +193,14 @@
   <div class="body"><img alt="">
     <div class="ctl"><div class="mini" id="vmini"><div class="fold" style="visibility:hidden"></div><div class="roller"><div class="notch"></div><div class="tag">ZOOM</div></div></div></div>
   </div></section>
+<section class="sheet" id="edit"><header><button data-close>Back</button><h2>Save</h2>
+  <button id="eRot" title="Rotate 90°"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>90°</button>
+  <button id="eMark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg>Mark up</button></header>
+  <div class="body" id="eBody"><canvas id="eCv"></canvas><div id="eCrop"><i data-h="nw" style="left:0;top:0"></i><i data-h="ne" style="left:100%;top:0"></i><i data-h="sw" style="left:0;top:100%"></i><i data-h="se" style="left:100%;top:100%"></i>
+    <i data-h="n" class="ed" style="left:50%;top:0"></i><i data-h="s" class="ed" style="left:50%;top:100%"></i><i data-h="w" class="ed v" style="left:0;top:50%"></i><i data-h="e" class="ed v" style="left:100%;top:50%"></i></div></div>
+  <div id="ePen" hidden></div>
+  <div id="eFoot"><button id="eWhole">Save whole</button><button id="eSave">Save crop</button></div>
+</section>
 <section class="sheet" id="set"><header><h2>Camera and settings</h2><button data-close>Done</button></header><div class="body">
   <button class="camrow" id="explain" style="text-align:center;background:var(--hi);color:#111;border-color:var(--hi);font-weight:600">Explain features</button>
   <div class="opt install" hidden><div>Install as an app<small>Opens full screen from your home screen and works offline</small></div><button class="installBtn">Install</button></div>
@@ -184,7 +215,7 @@
   <h3 style="margin:18px 4px 4px;font-size:15px">Camera</h3>
   <div id="cams"></div>
   <p style="opacity:.6;font-size:13px">Tap the picture to focus there. Hold on it to focus there by sharpness and lock it in manual. The corner button with the brackets highlights what's in focus (pink). In manual, tap inside the dashed circle to freeze.<br><br>
-  Version 14 (2 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
+  Version 15 (13 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
 </div></section>
 
 <script>
@@ -719,7 +750,8 @@ const db = new Promise((ok, no) => { const r = indexedDB.open('magnifier', 1);
 async function store(mode, fn) { const d = await db; return new Promise((ok, no) => { const tx = d.transaction('shots', mode); const r = fn(tx.objectStore('shots')); tx.oncomplete = () => ok(r?.result); tx.onerror = () => no(tx.error); }); }
 const fname = t => `magnifier-${new Date(t).toISOString().slice(0, 19).replace(/:/g, '')}.jpg`;
 function download(blob, name) {   // into the phone's Downloads, where the Photos/Files apps find it
-  const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name;
+  const f = new File([blob], name, { type: 'image/jpeg', lastModified: Date.now() });   // a typed file, so "Open" offers image viewers
+  const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = name; a.type = 'image/jpeg';
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000);
 }
 let lastKept = null;
@@ -773,13 +805,171 @@ $('#gallery').onclick = openGallery;
 const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 let dlDone = false;
 function showDl() { dlDone = !!opts.autoSave && !stackSet; $('#dl').innerHTML = dlDone ? '✓ Saved' : `${DL_ICON}Save`; $('#dl').classList.toggle('done', dlDone); }
+// Save opens the crop screen: the frame starts round what was on screen; save the crop, or the whole shot as taken
 $('#dl').onclick = () => {
-  if (dlDone) return;
-  if (stackSet) frozen.toBlob(b => download(b, fname(Date.now())), 'image/jpeg', 0.92);   // whichever stack frame is showing
-  else if (lastKept) download(lastKept.blob, fname(lastKept.t));
-  dlDone = true; $('#dl').innerHTML = '✓ Saved'; $('#dl').classList.add('done');
+  const view = viewRect(frozenPZ, frozen.width, frozen.height, true);
+  if (stackSet || !lastKept) openEditor(frozen, Date.now(), view, 'dl');          // whichever stack frame is showing
+  else openEditor(lastKept.blob, lastKept.t, view, 'dl');
 };
-$('#vSave').onclick = () => { if (shown) { download(shown.blob, fname(shown.t)); bubble('Saved to Downloads'); } };
+$('#vSave').onclick = () => { if (shown) { const im = $('#view img'); openEditor(shown.blob, shown.t, viewRect(viewPZ, im.naturalWidth, im.naturalHeight, false), 'view'); } };
+// the part of a W×H picture that a PanZoom shows, as fractions of the picture (object-fit cover or contain)
+function viewRect(pz, W, H, cover) {
+  const r = pz.frame.getBoundingClientRect(); if (!W || !H) return null;
+  const f = (cover ? Math.max : Math.min)(r.width / W, r.height / H), ox = (r.width - W * f) / 2, oy = (r.height - H * f) / 2;
+  const u = sx => clamp(((sx - pz.x) / pz.s - ox) / f / W, 0, 1), v = sy => clamp(((sy - pz.y) / pz.s - oy) / f / H, 0, 1);
+  const c = { x: u(0), y: v(0) }; c.w = u(r.width) - c.x; c.h = v(r.height) - c.y;
+  return c.w > 0.05 && c.h > 0.05 ? c : null;
+}
+
+// ---------- the save screen: crop frame, quarter turns, and a pen ----------
+const ED = { src: null, blob: null, W: 0, H: 0, r: 0, strokes: [], live: null, crop: null, t: 0, from: '', L: null, mark: false };
+const eCv = $('#eCv'), eBase = document.createElement('canvas'), eTmp = document.createElement('canvas');
+const pen = Object.assign({ c: '#ff3b30', w: 6, a: 1 }, opts.pen);
+const SMOOTH = 12;   // px of slack on the pen's string: the line trails the finger and evens out wobble (about Concepts' 50%)
+function rotM(r, W, H) {   // original picture px → turned picture px
+  const m = new DOMMatrix();
+  return r === 1 ? m.translate(H, 0).rotate(90) : r === 2 ? m.translate(W, H).rotate(180) : r === 3 ? m.translate(0, W).rotate(270) : m;
+}
+async function openEditor(src, t, view, from) {
+  if (src instanceof Blob) { ED.blob = src; ED.src = await createImageBitmap(src); }
+  else { ED.blob = null; const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); ED.src = c; }
+  Object.assign(ED, { W: ED.src.width, H: ED.src.height, r: 0, strokes: [], live: null, t, from, crop: view || { x: 0, y: 0, w: 1, h: 1 } });
+  setMark(false); openSheet('edit'); requestAnimationFrame(edLayout);
+}
+function edLayout() {
+  if (!ED.src) return;
+  const b = $('#eBody').getBoundingClientRect(), dpr = devicePixelRatio || 1, pad = 20;
+  const RW = ED.r % 2 ? ED.H : ED.W, RH = ED.r % 2 ? ED.W : ED.H;
+  const s = Math.min((b.width - 2 * pad) / RW, (b.height - 2 * pad) / RH), ox = (b.width - RW * s) / 2, oy = (b.height - RH * s) / 2;
+  const M = new DOMMatrix().translate(ox, oy).scale(s).multiply(rotM(ED.r, ED.W, ED.H));
+  ED.L = { s, ox, oy, RW, RH, M, Mi: M.inverse(), D: new DOMMatrix().scale(dpr).multiply(M) };
+  for (const c of [eCv, eBase, eTmp]) { c.width = Math.round(b.width * dpr); c.height = Math.round(b.height * dpr); }
+  edBase(); edDraw(); placeCrop();
+}
+function strokePath(x, k) {
+  const p = k.pts; x.lineWidth = k.w; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = k.c;
+  x.beginPath(); x.moveTo(p[0].x, p[0].y);
+  if (p.length === 1) x.lineTo(p[0].x + 0.01, p[0].y);
+  for (let i = 1; i < p.length - 1; i++) x.quadraticCurveTo(p[i].x, p[i].y, (p[i].x + p[i + 1].x) / 2, (p[i].y + p[i + 1].y) / 2);
+  if (p.length > 1) x.lineTo(p[p.length - 1].x, p[p.length - 1].y);
+  x.stroke();
+}
+function ink(x, k, M, tmp) {   // a see-through stroke is drawn solid on a spare sheet, then laid on at its opacity, so it doesn't darken where it crosses itself
+  if (k.a >= 1) { x.save(); x.setTransform(M); strokePath(x, k); x.restore(); return; }
+  const t = tmp.getContext('2d'); t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, tmp.width, tmp.height); t.setTransform(M); strokePath(t, k);
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = k.a; x.drawImage(tmp, 0, 0); x.restore();
+}
+function edBase() {
+  const x = eBase.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, eBase.width, eBase.height);
+  x.setTransform(ED.L.D); x.imageSmoothingQuality = 'high'; x.drawImage(ED.src, 0, 0);
+  ED.strokes.forEach(k => ink(x, k, ED.L.D, eTmp));
+  $('#eUndo').disabled = !ED.strokes.length;
+}
+function edDraw() {
+  const x = eCv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, eCv.width, eCv.height); x.drawImage(eBase, 0, 0);
+  if (ED.live) ink(x, ED.live, ED.L.D, eTmp);
+}
+function placeCrop() {
+  const c = ED.crop, L = ED.L, st = $('#eCrop').style;
+  st.left = L.ox + c.x * L.RW * L.s + 'px'; st.top = L.oy + c.y * L.RH * L.s + 'px';
+  st.width = c.w * L.RW * L.s + 'px'; st.height = c.h * L.RH * L.s + 'px';
+}
+// crop frame: drag a corner or an edge to resize, the middle to move it
+(() => {
+  let drag = null;
+  const box = $('#eCrop');
+  box.addEventListener('pointerdown', e => {
+    if (drag || ED.mark) return; e.stopPropagation(); box.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, h: e.target.dataset.h || 'move', x: e.clientX, y: e.clientY, c: { ...ED.crop } };
+  });
+  box.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const L = ED.L, dx = (e.clientX - drag.x) / (L.RW * L.s), dy = (e.clientY - drag.y) / (L.RH * L.s), m = 0.04, c = drag.c;
+    let x0 = c.x, y0 = c.y, x1 = c.x + c.w, y1 = c.y + c.h;
+    if (drag.h === 'move') { const mx = clamp(dx, -x0, 1 - x1), my = clamp(dy, -y0, 1 - y1); x0 += mx; x1 += mx; y0 += my; y1 += my; }
+    else {
+      if (drag.h.includes('w')) x0 = clamp(x0 + dx, 0, x1 - m);
+      if (drag.h.includes('e')) x1 = clamp(x1 + dx, x0 + m, 1);
+      if (drag.h.includes('n')) y0 = clamp(y0 + dy, 0, y1 - m);
+      if (drag.h.includes('s')) y1 = clamp(y1 + dy, y0 + m, 1);
+    }
+    ED.crop = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; placeCrop();
+  });
+  const end = e => { if (drag && e.pointerId === drag.id) drag = null; };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+})();
+// pen: one finger draws; the line hangs on a short string behind the finger, which smooths the wobble
+(() => {
+  const body = $('#eBody'); let sp = null, id = null;
+  const at = (x, y) => { const r = body.getBoundingClientRect(), q = ED.L.Mi.transformPoint(new DOMPoint(x - r.left, y - r.top)); return { x: q.x, y: q.y }; };
+  body.addEventListener('pointerdown', e => {
+    if (!ED.mark) return;
+    if (id != null) { ED.live = null; id = null; edDraw(); return; }   // a second finger: not a drawing, drop it
+    id = e.pointerId; body.setPointerCapture(id); sp = { x: e.clientX, y: e.clientY };
+    ED.live = { pts: [at(sp.x, sp.y)], c: pen.c, w: pen.w / ED.L.s, a: pen.a }; edDraw();
+  });
+  body.addEventListener('pointermove', e => {
+    if (e.pointerId !== id || !ED.live) return;
+    for (const ev of e.getCoalescedEvents?.() || [e]) {
+      const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y, d = Math.hypot(dx, dy);
+      if (d > SMOOTH) { sp.x += dx * (1 - SMOOTH / d); sp.y += dy * (1 - SMOOTH / d); ED.live.pts.push(at(sp.x, sp.y)); }
+    }
+    edDraw();
+  });
+  body.addEventListener('pointerup', e => {
+    if (e.pointerId !== id) return; id = null;
+    if (ED.live) { if (ED.live.pts.length > 1) ED.live.pts.push(at(e.clientX, e.clientY)); ED.strokes.push(ED.live); ED.live = null; edBase(); edDraw(); }
+  });
+  body.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; ED.live = null; edDraw(); } });
+})();
+// pen options, shown only in mark-up
+(() => {
+  const P = $('#ePen'), cols = ['#ff3b30', '#ffcc00', '#34c759', '#0a84ff', '#ffffff', '#000000'], sizes = [3, 6, 12, 24], alphas = [1, .75, .5, .25];
+  P.innerHTML = `<div class="grp">${cols.map(c => `<button class="sw" data-c="${c}" style="background:${c}" aria-label="Colour"></button>`).join('')}</div>
+    <div class="grp">${sizes.map(w => `<button class="sz" data-w="${w}" aria-label="Size ${w}"><b style="width:${Math.min(w, 22)}px;height:${Math.min(w, 22)}px"></b></button>`).join('')}</div>
+    <div class="grp">${alphas.map(a => `<button data-a="${a}">${a * 100}%</button>`).join('')}</div>
+    <button id="eUndo">Undo</button>`;
+  const show = () => {
+    P.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c === pen.c));
+    P.querySelectorAll('[data-w]').forEach(b => b.classList.toggle('on', +b.dataset.w === pen.w));
+    P.querySelectorAll('[data-a]').forEach(b => b.classList.toggle('on', +b.dataset.a === pen.a));
+  };
+  let down = null;   // act on lift rather than click: right after a stroke, Chrome sometimes swallows the first click
+  P.addEventListener('pointerdown', e => { down = e.target.closest('button'); });
+  P.addEventListener('pointerup', e => {
+    const b = e.target.closest('button'); if (!b || b !== down || b.disabled) return; down = null;
+    if (b.id === 'eUndo') { ED.strokes.pop(); edBase(); edDraw(); return; }
+    if (b.dataset.c) pen.c = b.dataset.c;
+    if (b.dataset.w) pen.w = +b.dataset.w;
+    if (b.dataset.a) pen.a = +b.dataset.a;
+    opts.pen = { ...pen }; saveOpts(); show();
+  });
+  show();
+})();
+function setMark(on) { ED.mark = on; $('#eMark').classList.toggle('on', on); $('#ePen').hidden = !on; $('#edit').classList.toggle('marking', on); if (ED.src && ED.L) requestAnimationFrame(edLayout); }
+$('#eMark').onclick = () => setMark(!ED.mark);
+$('#eRot').onclick = () => {   // a quarter turn clockwise; the frame and the drawing turn with the picture
+  const c = ED.crop; ED.crop = { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w }; ED.r = (ED.r + 1) % 4; edLayout();
+};
+async function edSave(crop) {
+  const name = fname(ED.t);
+  if (!crop && !ED.r && !ED.strokes.length && ED.blob) download(ED.blob, name);   // untouched: the file exactly as taken
+  else {
+    const RW = ED.r % 2 ? ED.H : ED.W, RH = ED.r % 2 ? ED.W : ED.H, c = crop ? ED.crop : { x: 0, y: 0, w: 1, h: 1 };
+    const out = document.createElement('canvas'), x0 = Math.round(c.x * RW), y0 = Math.round(c.y * RH);
+    out.width = Math.max(1, Math.round(c.w * RW)); out.height = Math.max(1, Math.round(c.h * RH));
+    const M = new DOMMatrix().translate(-x0, -y0).multiply(rotM(ED.r, ED.W, ED.H)), x = out.getContext('2d');
+    x.setTransform(M); x.drawImage(ED.src, 0, 0);
+    if (ED.strokes.length) { const tmp = document.createElement('canvas'); tmp.width = out.width; tmp.height = out.height; ED.strokes.forEach(k => ink(x, k, M, tmp)); }
+    const b = await new Promise(ok => out.toBlob(ok, 'image/jpeg', 0.92));
+    download(b, name.replace('.jpg', crop ? '-crop.jpg' : '-edit.jpg'));
+  }
+  if (ED.from === 'dl') { dlDone = true; $('#dl').innerHTML = '✓ Saved'; $('#dl').classList.add('done'); }
+  closeSheet('edit'); bubble(crop ? 'Crop saved to Downloads' : 'Saved to Downloads', 1400);
+}
+$('#eSave').onclick = () => edSave(true);
+$('#eWhole').onclick = () => edSave(false);
+addEventListener('resize', () => { if ($('#edit').classList.contains('open')) edLayout(); });
 $('#vDel').onclick = async () => {
   if (!shown) return;
   const at = shownAt; await store('readwrite', s => s.delete(shown.id)); await openGallery();
@@ -796,6 +986,7 @@ $('#vShare').onclick = async () => {
 const sheets = [];
 let guarded = false, galLight = false;
 function onSheet(id, open) {
+  if (id === 'edit' && !open) { ED.src?.close?.(); ED.src = null; ED.live = null; }
   if (id === 'gal' && open && st.torch) { push({ torch: false }); galLight = true; }             // no torch while browsing shots
   if (id === 'gal' && !open && galLight) { galLight = false; if (st.torch) push({ torch: true }); }
 }
