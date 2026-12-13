@@ -215,7 +215,7 @@
   <h3 style="margin:18px 4px 4px;font-size:15px">Camera</h3>
   <div id="cams"></div>
   <p style="opacity:.6;font-size:13px">Tap the picture to focus there. Hold on it to focus there by sharpness and lock it in manual. The corner button with the brackets highlights what's in focus (pink). In manual, tap inside the dashed circle to freeze.<br><br>
-  Version 15 (13 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
+  Version 16 (13 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
 </div></section>
 
 <script>
@@ -802,9 +802,9 @@ function openShot(i) {
   body.addEventListener('pointercancel', () => { sx = null; img.style.translate = ''; });
 })();
 $('#gallery').onclick = openGallery;
-const DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
 let dlDone = false;
-function showDl() { dlDone = !!opts.autoSave && !stackSet; $('#dl').innerHTML = dlDone ? '✓ Saved' : `${DL_ICON}Save`; $('#dl').classList.toggle('done', dlDone); }
+const CROP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><path d="M12 7v9M8.5 12.5 12 16l3.5-3.5"/></svg>';
+function showDl() { dlDone = !!opts.autoSave && !stackSet; $('#dl').innerHTML = dlDone ? '✓ Saved' : `${CROP_ICON}Save`; $('#dl').classList.toggle('done', dlDone); }
 // Save opens the crop screen: the frame starts round what was on screen; save the crop, or the whole shot as taken
 $('#dl').onclick = () => {
   const view = viewRect(frozenPZ, frozen.width, frozen.height, true);
@@ -822,7 +822,7 @@ function viewRect(pz, W, H, cover) {
 }
 
 // ---------- the save screen: crop frame, quarter turns, and a pen ----------
-const ED = { src: null, blob: null, W: 0, H: 0, r: 0, strokes: [], live: null, crop: null, t: 0, from: '', L: null, mark: false };
+const ED = { v: { s: 1, x: 0, y: 0 }, src: null, blob: null, W: 0, H: 0, r: 0, strokes: [], live: null, crop: null, t: 0, from: '', L: null, mark: false };
 const eCv = $('#eCv'), eBase = document.createElement('canvas'), eTmp = document.createElement('canvas');
 const pen = Object.assign({ c: '#ff3b30', w: 6, a: 1 }, opts.pen);
 const SMOOTH = 12;   // px of slack on the pen's string: the line trails the finger and evens out wobble (about Concepts' 50%)
@@ -833,17 +833,19 @@ function rotM(r, W, H) {   // original picture px → turned picture px
 async function openEditor(src, t, view, from) {
   if (src instanceof Blob) { ED.blob = src; ED.src = await createImageBitmap(src); }
   else { ED.blob = null; const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); ED.src = c; }
-  Object.assign(ED, { W: ED.src.width, H: ED.src.height, r: 0, strokes: [], live: null, t, from, crop: view || { x: 0, y: 0, w: 1, h: 1 } });
+  Object.assign(ED, { v: { s: 1, x: 0, y: 0 }, W: ED.src.width, H: ED.src.height, r: 0, strokes: [], live: null, t, from, crop: view || { x: 0, y: 0, w: 1, h: 1 } });
   setMark(false); openSheet('edit'); requestAnimationFrame(edLayout);
 }
-function edLayout() {
+function edLayout(sized) {
   if (!ED.src) return;
   const b = $('#eBody').getBoundingClientRect(), dpr = devicePixelRatio || 1, pad = 20;
   const RW = ED.r % 2 ? ED.H : ED.W, RH = ED.r % 2 ? ED.W : ED.H;
-  const s = Math.min((b.width - 2 * pad) / RW, (b.height - 2 * pad) / RH), ox = (b.width - RW * s) / 2, oy = (b.height - RH * s) / 2;
+  const v = ED.v, f = Math.min((b.width - 2 * pad) / RW, (b.height - 2 * pad) / RH);
+  v.x = clamp(v.x, b.width * (1 - v.s), 0); v.y = clamp(v.y, b.height * (1 - v.s), 0);
+  const s = f * v.s, ox = v.x + v.s * (b.width - RW * f) / 2, oy = v.y + v.s * (b.height - RH * f) / 2;
   const M = new DOMMatrix().translate(ox, oy).scale(s).multiply(rotM(ED.r, ED.W, ED.H));
   ED.L = { s, ox, oy, RW, RH, M, Mi: M.inverse(), D: new DOMMatrix().scale(dpr).multiply(M) };
-  for (const c of [eCv, eBase, eTmp]) { c.width = Math.round(b.width * dpr); c.height = Math.round(b.height * dpr); }
+  if (!sized) for (const c of [eCv, eBase, eTmp]) { c.width = Math.round(b.width * dpr); c.height = Math.round(b.height * dpr); }
   edBase(); edDraw(); placeCrop();
 }
 function strokePath(x, k) {
@@ -899,16 +901,29 @@ function placeCrop() {
   box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
 })();
 // pen: one finger draws; the line hangs on a short string behind the finger, which smooths the wobble
+// two fingers pinch to zoom and pan (dropping any line the first finger had started); one finger pans in crop mode
 (() => {
-  const body = $('#eBody'); let sp = null, id = null;
+  const body = $('#eBody'), pts = new Map(); let sp = null, id = null, pinch = null, pan = null;
   const at = (x, y) => { const r = body.getBoundingClientRect(), q = ED.L.Mi.transformPoint(new DOMPoint(x - r.left, y - r.top)); return { x: q.x, y: q.y }; };
+  const two = () => { const [a, b] = [...pts.values()], r = body.getBoundingClientRect(); return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top }; };
   body.addEventListener('pointerdown', e => {
-    if (!ED.mark) return;
-    if (id != null) { ED.live = null; id = null; edDraw(); return; }   // a second finger: not a drawing, drop it
+    if (!ED.L) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { if (ED.live) { ED.live = null; edDraw(); } id = null; pan = null; pinch = { ...two(), v: { ...ED.v } }; return; }
+    if (pts.size > 2) return;
+    if (!ED.mark) { pan = { x: e.clientX, y: e.clientY, v: { ...ED.v } }; return; }
     id = e.pointerId; body.setPointerCapture(id); sp = { x: e.clientX, y: e.clientY };
     ED.live = { pts: [at(sp.x, sp.y)], c: pen.c, w: pen.w / ED.L.s, a: pen.a }; edDraw();
   });
   body.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2) {
+      const n = two(), o = pinch.v, k = clamp(o.s * n.d / pinch.d, 1, 8);
+      const bx = (pinch.cx - o.x) / o.s, by = (pinch.cy - o.y) / o.s;       // the spot first under the fingers stays under them
+      ED.v = { s: k, x: n.cx - bx * k, y: n.cy - by * k }; edLayout(true); return;
+    }
+    if (pan) { ED.v = { ...pan.v, x: pan.v.x + e.clientX - pan.x, y: pan.v.y + e.clientY - pan.y }; edLayout(true); return; }
     if (e.pointerId !== id || !ED.live) return;
     for (const ev of e.getCoalescedEvents?.() || [e]) {
       const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y, d = Math.hypot(dx, dy);
@@ -916,11 +931,15 @@ function placeCrop() {
     }
     edDraw();
   });
-  body.addEventListener('pointerup', e => {
+  const lift = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size) pan = null;
     if (e.pointerId !== id) return; id = null;
-    if (ED.live) { if (ED.live.pts.length > 1) ED.live.pts.push(at(e.clientX, e.clientY)); ED.strokes.push(ED.live); ED.live = null; edBase(); edDraw(); }
-  });
-  body.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; ED.live = null; edDraw(); } });
+    if (e.type === 'pointerup' && ED.live) { if (ED.live.pts.length > 1) ED.live.pts.push(at(e.clientX, e.clientY)); ED.strokes.push(ED.live); ED.live = null; edBase(); edDraw(); }
+    else if (ED.live) { ED.live = null; edDraw(); }
+  };
+  body.addEventListener('pointerup', lift); body.addEventListener('pointercancel', lift);
 })();
 // pen options, shown only in mark-up
 (() => {
@@ -949,7 +968,7 @@ function placeCrop() {
 function setMark(on) { ED.mark = on; $('#eMark').classList.toggle('on', on); $('#ePen').hidden = !on; $('#edit').classList.toggle('marking', on); if (ED.src && ED.L) requestAnimationFrame(edLayout); }
 $('#eMark').onclick = () => setMark(!ED.mark);
 $('#eRot').onclick = () => {   // a quarter turn clockwise; the frame and the drawing turn with the picture
-  const c = ED.crop; ED.crop = { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w }; ED.r = (ED.r + 1) % 4; edLayout();
+  const c = ED.crop; ED.crop = { x: 1 - (c.y + c.h), y: c.x, w: c.h, h: c.w }; ED.r = (ED.r + 1) % 4; ED.v = { s: 1, x: 0, y: 0 }; edLayout();
 };
 async function edSave(crop) {
   const name = fname(ED.t);
