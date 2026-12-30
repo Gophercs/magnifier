@@ -215,7 +215,7 @@
   <h3 style="margin:18px 4px 4px;font-size:15px">Camera</h3>
   <div id="cams"></div>
   <p style="opacity:.6;font-size:13px">Tap the picture to focus there. Hold on it to focus there by sharpness and lock it in manual. The corner button with the brackets highlights what's in focus (pink). In manual, tap inside the dashed circle to freeze.<br><br>
-  Version 16 (13 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
+  Version 17 (30 Dec). Two fingers: pinch to zoom, twist to focus.<br><br>Some phones only offer web pages one back camera and pick the lens themselves; if yours offers more, they are listed above.</p>
 </div></section>
 
 <script>
@@ -836,7 +836,7 @@ async function openEditor(src, t, view, from) {
   Object.assign(ED, { v: { s: 1, x: 0, y: 0 }, W: ED.src.width, H: ED.src.height, r: 0, strokes: [], live: null, t, from, crop: view || { x: 0, y: 0, w: 1, h: 1 } });
   setMark(false); openSheet('edit'); requestAnimationFrame(edLayout);
 }
-function edLayout(sized) {
+function edLayout() {
   if (!ED.src) return;
   const b = $('#eBody').getBoundingClientRect(), dpr = devicePixelRatio || 1, pad = 20;
   const RW = ED.r % 2 ? ED.H : ED.W, RH = ED.r % 2 ? ED.W : ED.H;
@@ -845,7 +845,8 @@ function edLayout(sized) {
   const s = f * v.s, ox = v.x + v.s * (b.width - RW * f) / 2, oy = v.y + v.s * (b.height - RH * f) / 2;
   const M = new DOMMatrix().translate(ox, oy).scale(s).multiply(rotM(ED.r, ED.W, ED.H));
   ED.L = { s, ox, oy, RW, RH, M, Mi: M.inverse(), D: new DOMMatrix().scale(dpr).multiply(M) };
-  if (!sized) for (const c of [eCv, eBase, eTmp]) { c.width = Math.round(b.width * dpr); c.height = Math.round(b.height * dpr); }
+  const cw = Math.round(b.width * dpr), ch = Math.round(b.height * dpr);
+  for (const c of [eCv, eBase, eTmp]) if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
   edBase(); edDraw(); placeCrop();
 }
 function strokePath(x, k) {
@@ -921,9 +922,9 @@ function placeCrop() {
     if (pinch && pts.size >= 2) {
       const n = two(), o = pinch.v, k = clamp(o.s * n.d / pinch.d, 1, 8);
       const bx = (pinch.cx - o.x) / o.s, by = (pinch.cy - o.y) / o.s;       // the spot first under the fingers stays under them
-      ED.v = { s: k, x: n.cx - bx * k, y: n.cy - by * k }; edLayout(true); return;
+      ED.v = { s: k, x: n.cx - bx * k, y: n.cy - by * k }; edLayout(); return;
     }
-    if (pan) { ED.v = { ...pan.v, x: pan.v.x + e.clientX - pan.x, y: pan.v.y + e.clientY - pan.y }; edLayout(true); return; }
+    if (pan) { ED.v = { ...pan.v, x: pan.v.x + e.clientX - pan.x, y: pan.v.y + e.clientY - pan.y }; edLayout(); return; }
     if (e.pointerId !== id || !ED.live) return;
     for (const ev of e.getCoalescedEvents?.() || [e]) {
       const dx = ev.clientX - sp.x, dy = ev.clientY - sp.y, d = Math.hypot(dx, dy);
